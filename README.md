@@ -141,6 +141,15 @@ make KDIR=/path/to/linux
 make KDIR=/path/to/linux ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
 ```
 
+**编译器家族自动跟随目标内核**：`make` 会从 `KDIR/.config`（或 `include/config/auto.conf`、
+`/boot/config-$(KERNELRELEASE)`）读取 `CONFIG_CC_IS_CLANG`，若目标内核是 clang 构建的
+（CachyOS，以及任何 LLVM 构建的发行版内核），则探测与模块编译都自动切到 `LLVM=1`
+（探测编译器随之变成 `clang`）。调用方显式传 `LLVM=1` / `LLVM=0` 时以调用方为准；
+用 gcc 构建的内核不会被加 `LLVM=1`。
+
+之所以需要这一步：clang 构建的内核会把 `-mllvm`、`-fsplit-lto-unit` 等 clang 专属
+flag 带进外部模块的编译参数，gcc 遇到直接报错，所以裸 `make` 在 CachyOS 上原本无法构建。
+
 `make` 会先运行 `gen_kconfig.py`，针对 `kapi_checklist` 里的每个 API 在目标内核上
 试编译一个小模块：能编译就在 `kernel_config.h` 里 `#define HAVE_XXX 1`，否则留空。
 随后编译 `tcp_bbr3.ko`。安装：`sudo insmod tcp_bbr3.ko`，然后

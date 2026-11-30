@@ -9,7 +9,7 @@
 #
 # Usage:
 #   gen_kconfig.py <kernel_source_path> <output_config_file> <compiler> <api_list_file> \
-#                  [-j N] [-a ARCH] [-d]
+#                  [-j N] [-a ARCH] [-x CROSS_COMPILE] [-d]
 #
 # Example:
 #   python3 gen_kconfig.py /lib/modules/$(uname -r)/build kernel_config.h gcc kapi_checklist -j8
@@ -57,13 +57,14 @@ def cmd2str(argv):
 
 class KernelApiChecker:
     def __init__(self, mp, arch, kernel_source_path, output_config_file,
-                 compiler, api_list_file):
+                 compiler, api_list_file, cross_compile=''):
         self.mp = mp
         self.arch = arch
         self.kernel_source_path = kernel_source_path
         self.output_config_file = output_config_file
         self.compiler = compiler
         self.api_list_file = api_list_file
+        self.cross_compile = cross_compile
 
     def create_test(self, snippet):
         test_code = f"""
@@ -121,10 +122,16 @@ clean:
             makecall.append("KBUILD_MODPOST_WARN=1")
             if self.arch:
                 makecall.append(f"ARCH={self.arch}")
+            # kbuild derives clang's --target (and gcc's binary prefix) from
+            # CROSS_COMPILE; without it clang always targets the host.
+            cross = self.cross_compile
+            if not cross and not is_clang(self.compiler) \
+                    and self.compiler not in ("gcc", "cc"):
+                cross = compiler_prefix(self.compiler)
+            if cross:
+                makecall.append(f"CROSS_COMPILE={cross}")
             if is_clang(self.compiler):
                 makecall.append("LLVM=1")
-            elif self.compiler not in ("gcc", "cc"):
-                makecall.append(f"CROSS_COMPILE={compiler_prefix(self.compiler)}")
             if Debug:
                 print(cmd2str(makecall))
             try:
@@ -221,6 +228,9 @@ def main():
     parser.add_argument('-d', '--debug', action='store_true', help='debug mode')
     parser.add_argument('-j', '--multiprocessing', help='multi processing mode', type=int)
     parser.add_argument('-a', '--arch', help='Kernel build arch', default='')
+    parser.add_argument('-x', '--cross-compile',
+                        help='CROSS_COMPILE prefix (e.g. aarch64-linux-gnu-)',
+                        default='')
 
     args = parser.parse_args()
 
@@ -235,7 +245,8 @@ def main():
     checker = KernelApiChecker(args.multiprocessing, args.arch,
                                args.kernel_source_path,
                                args.output_config_file,
-                               args.compiler, args.api_list_file)
+                               args.compiler, args.api_list_file,
+                               args.cross_compile)
     checker.run(args)
 
 
